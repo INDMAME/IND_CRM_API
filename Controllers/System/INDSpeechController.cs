@@ -116,7 +116,8 @@ namespace IND_CRM_API.Controllers.System
         [SwaggerOperation(Tags = new[] { "Voz" })]
         public async Task<IHttpActionResult> Transcribe(CancellationToken cancellationToken)
         {
-            var traceId = Guid.NewGuid().ToString("N");
+            // Reuse the pipeline id so client errors and provider logs can be correlated.
+            var traceId = IndRequestDiagnosticsHelper.GetOrCreateTraceId(Request);
             var totalSw = Stopwatch.StartNew();
 
             try

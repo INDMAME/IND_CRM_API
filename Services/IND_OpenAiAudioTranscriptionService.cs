@@ -5,6 +5,7 @@ using Newtonsoft.Json.Linq;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -68,6 +69,8 @@ namespace IND_CRM_API.Services
             long readMs = -1;
             string statusCode = "na";
             var timeoutSeconds = _timeoutSeconds;
+            var traceId = SafeDiagnosticValue(IND_AxRequestContext.Current?.TraceId);
+            var providerRequestId = "na";
 
             if (audioStream.CanSeek)
                 audioStream.Position = 0;
@@ -84,7 +87,7 @@ namespace IND_CRM_API.Services
                 // Avoid 100-continue delays on large uploads.
                 request.Headers.ExpectContinue = false;
 
-                _logger.Log($"[OPENAI] Request model={_model} timeoutSeconds={timeoutSeconds}", AxaptaSessionManager.LogLevel.Info);
+                _logger.Log($"[OPENAI-SPEECH] Request traceId={traceId} model={SafeDiagnosticValue(_model)} audioBytes={(audioStream.CanSeek ? audioStream.Length : -1)} autoLanguage={string.Equals(languageId, "auto", StringComparison.OrdinalIgnoreCase)} promptPresent={!string.IsNullOrWhiteSpace(prompt)} timeoutSeconds={timeoutSeconds}", AxaptaSessionManager.LogLevel.Info);
 
                 var fileContent = new StreamContent(audioStream);
                 if (audioStream.CanSeek)
@@ -120,6 +123,8 @@ namespace IND_CRM_API.Services
                         .ConfigureAwait(false);
                     sendSw.Stop();
                     sendMs = sendSw.ElapsedMilliseconds;
+                    if (response.Headers.TryGetValues("x-request-id", out var providerIds))
+                        providerRequestId = SafeDiagnosticValue(providerIds.FirstOrDefault());
 
                     var readSw = Stopwatch.StartNew();
                     responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
@@ -127,7 +132,10 @@ namespace IND_CRM_API.Services
                     readMs = readSw.ElapsedMilliseconds;
                     statusCode = ((int)response.StatusCode).ToString();
                     totalSw.Stop();
-                    _logger.Log($"[OPENAI] Timings status={statusCode} sendMs={sendMs} readMs={readMs} totalMs={totalSw.ElapsedMilliseconds}", AxaptaSessionManager.LogLevel.Info);
+                    var responseDiagnostic = DescribeResponse(responseBody);
+                    _logger.Log($"[OPENAI-SPEECH] Response traceId={traceId} providerRequestId={providerRequestId} status={statusCode} contentType={SafeDiagnosticValue(response.Content.Headers.ContentType?.MediaType)} bodyChars={responseBody?.Length ?? 0} {responseDiagnostic} sendMs={sendMs} readMs={readMs} totalMs={totalSw.ElapsedMilliseconds}",
+                        response.IsSuccessStatusCode && responseDiagnostic == "textState=present"
+                            ? AxaptaSessionManager.LogLevel.Info : AxaptaSessionManager.LogLevel.Warning);
 
                     if (!response.IsSuccessStatusCode)
                     {
@@ -171,6 +179,7 @@ namespace IND_CRM_API.Services
                 {
                     totalSw.Stop();
                     var reason = cancellationToken.IsCancellationRequested ? "token" : "timeout";
+                    _logger.Log($"[OPENAI-SPEECH] Failure traceId={traceId} providerRequestId={providerRequestId} reason={reason}", AxaptaSessionManager.LogLevel.Warning);
                     _logger.Log("[OPENAI] Peticion cancelada reason=" + reason + " sendMs=" + sendMs + " readMs=" + readMs + " totalMs=" + totalSw.ElapsedMilliseconds + " msg=" + ex.Message, AxaptaSessionManager.LogLevel.Warning);
                     if (cancellationToken.IsCancellationRequested)
                         throw;
@@ -186,6 +195,7 @@ namespace IND_CRM_API.Services
                 catch (HttpRequestException ex)
                 {
                     totalSw.Stop();
+                    _logger.Log($"[OPENAI-SPEECH] Failure traceId={traceId} providerRequestId={providerRequestId} reason=transport", AxaptaSessionManager.LogLevel.Error);
                     _logger.Log("[OPENAI] Error HTTP: " + ex.Message + " sendMs=" + sendMs + " readMs=" + readMs + " totalMs=" + totalSw.ElapsedMilliseconds, AxaptaSessionManager.LogLevel.Error);
                     throw new IND_ExternalServiceException(
                         "OpenAI",
@@ -198,6 +208,7 @@ namespace IND_CRM_API.Services
                 catch (Exception ex)
                 {
                     totalSw.Stop();
+                    _logger.Log($"[OPENAI-SPEECH] Failure traceId={traceId} providerRequestId={providerRequestId} exceptionType={SafeDiagnosticValue(ex.GetType().Name)}", AxaptaSessionManager.LogLevel.Error);
                     _logger.Log("[OPENAI] Error inesperado: " + ex.Message + " sendMs=" + sendMs + " readMs=" + readMs + " totalMs=" + totalSw.ElapsedMilliseconds, AxaptaSessionManager.LogLevel.Error);
                     if (ex is IND_OpenAiRateLimitException || ex is IND_ExternalServiceException)
                         throw;
@@ -206,6 +217,8 @@ namespace IND_CRM_API.Services
                 }
                 finally
                 {
+                    totalSw.Stop();
+                    _logger.Log($"[OPENAI-SPEECH] Complete traceId={traceId} providerRequestId={providerRequestId} status={statusCode} cancelled={cancellationToken.IsCancellationRequested} totalMs={totalSw.ElapsedMilliseconds}", AxaptaSessionManager.LogLevel.Info);
                     response?.Dispose();
                 }
             }
@@ -259,6 +272,36 @@ namespace IND_CRM_API.Services
             }
 
             return DefaultTimeoutSeconds;
+        }
+
+        // Classify only the response shape; never log transcripts or provider bodies.
+        private static string DescribeResponse(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return "textState=empty-body";
+            try
+            {
+                var root = JToken.Parse(json);
+                if (!(root is JObject obj))
+                    return "textState=non-object-json";
+                var text = obj["text"];
+                if (text == null) return "textState=missing";
+                if (text.Type == JTokenType.Null) return "textState=null";
+                if (text.Type != JTokenType.String) return "textState=non-string";
+                return string.IsNullOrWhiteSpace((string)text) ? "textState=empty" : "textState=present";
+            }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                return "textState=invalid-json";
+            }
+        }
+
+        // Bound and sanitize diagnostic identifiers to keep each event on one line.
+        private static string SafeDiagnosticValue(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "na";
+            return new string(value.Take(128).Select(c =>
+                char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' || c == '/' ? c : '_').ToArray());
         }
 
         private static string TryExtractText(string json)
