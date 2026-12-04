@@ -24,14 +24,15 @@ namespace IND_CRM_API.Services
     /// </summary>
     public static class AxLogonFailureClassifier
     {
-        // Fragments of the Business Connector messages for a wrong user or password (Spanish and
-        // English clients). Matching is case-insensitive and ignores the accent of "contrasena".
+        // Fragments of the Business Connector messages for a rejected user or password (Spanish and
+        // English clients). Logon2 prefixes every rejection of the user ("La contrasena del usuario
+        // 'X' es incorrecta", "El usuario 'X' no existe") with "Error de inicio de sesion"; the
+        // fragments skip the accents. Matching is case-insensitive.
         private static readonly string[] CredentialMarkers =
         {
+            "error de inicio de sesi",
             "contrase",
             "password",
-            "no existe el usuario",
-            "usuario no existe",
             "user does not exist",
             "unknown user"
         };

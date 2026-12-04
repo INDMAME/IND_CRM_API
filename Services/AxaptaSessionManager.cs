@@ -113,8 +113,10 @@ namespace IND_CRM_API.Services
             return CreateOrGetSession(username, password, tokenInfo, out _);
         }
 
-        // Same validation as above; also tells why it failed (rejected credentials, Axapta outage or
-        // an internal cache error) so a login route can choose between 401 and 503.
+        /// <summary>
+        /// Same validation as above; also tells why it failed (rejected credentials, Axapta outage or
+        /// an internal cache error) so a login route can choose between 401 and 503.
+        /// </summary>
         public bool CreateOrGetSession(string username, string password, JwtService.JwtTokenInfo tokenInfo, out AxLogonFailureKind failure)
         {
             failure = AxLogonFailureKind.Internal;
@@ -174,7 +176,7 @@ namespace IND_CRM_API.Services
                 if (!smokeOk)
                 {
                     failure = AxLogonFailureClassifier.Classify(smokeFailure);
-                    Log($"[AUTH-FAIL] Axapta smoke test failed for {resolvedUser} kind={failure}.", LogLevel.Warning);
+                    Log($"[AUTH-FAIL] Axapta smoke test failed for {resolvedUser}.", LogLevel.Warning);
                     return false;
                 }
 

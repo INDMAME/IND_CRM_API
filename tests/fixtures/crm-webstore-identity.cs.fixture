@@ -308,6 +308,16 @@ internal static class Program
         Check(AxLogonFailureClassifier.Classify(wrongPassword) == AxLogonFailureKind.InvalidCredentials,
             "wrong AX password is a credential failure (401)");
 
+        var unknownUser = new Exception("Error de inicio de sesión : El usuario 'DIAGNOSTICO' no existe. "
+            + "Reinicie el Navision Axapta Business Connector antes de realizar la conexión.");
+        Check(AxLogonFailureClassifier.Classify(unknownUser) == AxLogonFailureKind.InvalidCredentials,
+            "unknown AX user is a credential failure (401)");
+
+        var busyConnector = new Exception("El Navision Axapta Business Connector se encuentra conectado en este momento a otro sistema "
+            + "Navision Axapta, por lo que no se puede conectar con el sistema Navision Axapta especificado.");
+        Check(AxLogonFailureClassifier.Classify(busyConnector) == AxLogonFailureKind.AxUnavailable,
+            "Business Connector bound to another system is an outage (503)");
+
         var sqlDown = new Exception("Error de SQL : SQL ha notificado el siguiente error:\n\n[Microsoft][ODBC SQL Server Driver][DBNETLIB]"
             + "No existe el servidor SQL Server o se ha denegado el acceso al mismo.. Connect information was: Userid = [sqluser], "
             + "Database = [AXDB], Server = [SERVER\\AX]\n\nReinicie el Navision Axapta Business Connector antes de realizar la conexión.");
