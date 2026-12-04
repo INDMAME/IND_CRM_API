@@ -110,6 +110,14 @@ namespace IND_CRM_API.Services
         // ---------------------------------------------------------
         public bool CreateOrGetSession(string username, string password, JwtService.JwtTokenInfo tokenInfo)
         {
+            return CreateOrGetSession(username, password, tokenInfo, out _);
+        }
+
+        // Same validation as above; also tells why it failed (rejected credentials, Axapta outage or
+        // an internal cache error) so a login route can choose between 401 and 503.
+        public bool CreateOrGetSession(string username, string password, JwtService.JwtTokenInfo tokenInfo, out AxLogonFailureKind failure)
+        {
+            failure = AxLogonFailureKind.Internal;
             var ctx = IND_AxRequestContext.Current;
             var sw = Stopwatch.StartNew();
             try
@@ -126,6 +134,7 @@ namespace IND_CRM_API.Services
                 {
                     LogSessionTrace("create-or-get-session-missing-user", username, ctx, null, LogLevel.Warning, durationMs: sw.ElapsedMilliseconds);
                     Log("[AUTH] Missing Axapta username.", LogLevel.Warning);
+                    failure = AxLogonFailureKind.InvalidCredentials;
                     return false;
                 }
 
@@ -141,6 +150,7 @@ namespace IND_CRM_API.Services
                 {
                     LogSessionTrace("create-or-get-session-missing-password", resolvedUser, ctx, "passwordSource=" + passwordSource, LogLevel.Warning, durationMs: sw.ElapsedMilliseconds);
                     Log($"[AUTH] Missing Axapta password for {resolvedUser}.", LogLevel.Warning);
+                    failure = AxLogonFailureKind.InvalidCredentials;
                     return false;
                 }
 
@@ -152,7 +162,7 @@ namespace IND_CRM_API.Services
                 }
 
                 LogSessionTrace("create-or-get-session-before-smoke-test", resolvedUser, ctx, "passwordSource=" + passwordSource, durationMs: sw.ElapsedMilliseconds);
-                var smokeOk = _sessionGuard.SmokeTest(resolvedUser, resolvedPassword, ctx);
+                var smokeOk = _sessionGuard.SmokeTest(resolvedUser, resolvedPassword, ctx, out var smokeFailure);
                 LogSessionTrace(
                     "create-or-get-session-after-smoke-test",
                     resolvedUser,
@@ -163,7 +173,8 @@ namespace IND_CRM_API.Services
 
                 if (!smokeOk)
                 {
-                    Log($"[AUTH-FAIL] Axapta smoke test failed for {resolvedUser}.", LogLevel.Warning);
+                    failure = AxLogonFailureClassifier.Classify(smokeFailure);
+                    Log($"[AUTH-FAIL] Axapta smoke test failed for {resolvedUser} kind={failure}.", LogLevel.Warning);
                     return false;
                 }
 
@@ -178,6 +189,7 @@ namespace IND_CRM_API.Services
 
                 Log($"[AUTH-OK] Axapta session validated for {resolvedUser} source={passwordSource}.", LogLevel.Info);
                 LogSessionTrace("create-or-get-session-success", resolvedUser, ctx, "passwordSource=" + passwordSource, durationMs: sw.ElapsedMilliseconds);
+                failure = AxLogonFailureKind.None;
                 return true;
             }
             catch (IND_AxCallTimeoutException ex)

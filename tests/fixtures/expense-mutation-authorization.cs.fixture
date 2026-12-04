@@ -299,6 +299,7 @@ internal sealed class MemoryAx : IAxaptaSessionManager
     internal static MemoryContainer Box(params object[] values) { return new MemoryContainer(values); }
     public AxaptaComSession GetAxInstanceForUser(string user) { return new AxaptaComSession(Read); }
     public bool CreateOrGetSession(string u, string p, JwtService.JwtTokenInfo token) { throw new NotSupportedException(); }
+    public bool CreateOrGetSession(string u, string p, JwtService.JwtTokenInfo token, out AxLogonFailureKind failure) { throw new NotSupportedException(); }
     public bool RefreshSessionToken(string u, JwtService.JwtTokenInfo n, string o) { throw new NotSupportedException(); }
     public object CallMethodByUser(string u, string c, string m, object a = null) { throw new NotSupportedException(); }
     public IAxaptaContainer CallContainerMethodByUser(string u, string c, string m, object[] a = null) { throw new NotSupportedException(); }

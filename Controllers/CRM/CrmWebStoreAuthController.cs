@@ -47,7 +47,8 @@ namespace IND_CRM_API.Controllers.CRM
         /// </summary>
         /// <remarks>
         /// 200 token; 422 sin usuario o clave; 403 usuario distinto de AX_WEBSTORE_USER; 401 credenciales
-        /// rechazadas por Axapta; 503 rutas deshabilitadas (WEBSTORE_DISABLED) o tiempo de espera de Axapta.
+        /// rechazadas por Axapta; 503 rutas deshabilitadas (WEBSTORE_DISABLED), Axapta o su SQL caidos
+        /// (AX_UNAVAILABLE) o tiempo de espera de Axapta (AX_TIMEOUT).
         /// </remarks>
         [AllowAnonymous]
         [HttpPost, Route("login")]
@@ -57,7 +58,8 @@ namespace IND_CRM_API.Controllers.CRM
         [SwaggerResponse(HttpStatusCode.Unauthorized, "Credenciales rechazadas por Axapta", typeof(IndApiResponse<object>))]
         [SwaggerResponse(HttpStatusCode.Forbidden, "Usuario no autorizado para estas rutas", typeof(IndApiResponse<object>))]
         [SwaggerResponse((HttpStatusCode)422, "Faltan usuario o clave", typeof(IndApiResponse<object>))]
-        [SwaggerResponse(HttpStatusCode.ServiceUnavailable, "Rutas deshabilitadas o Axapta no disponible", typeof(IndApiResponse<object>))]
+        [SwaggerResponse(HttpStatusCode.ServiceUnavailable, "Rutas deshabilitadas, Axapta no disponible o tiempo de espera", typeof(IndApiResponse<object>))]
+        [SwaggerResponse(HttpStatusCode.InternalServerError, "Error interno de autenticacion", typeof(IndApiResponse<object>))]
         public IHttpActionResult Login([FromBody] WebStoreLoginRequest body)
         {
             var traceId = IndRequestDiagnosticsHelper.GetOrCreateTraceId(Request);
@@ -90,11 +92,10 @@ namespace IND_CRM_API.Controllers.CRM
             try
             {
                 _logger.Log("[WEBSTORE-AUTH] login attempt user=" + username + " passwordProvided=true traceId=" + traceId);
-                if (!_sessionManager.CreateOrGetSession(username, body.password, null))
+                if (!_sessionManager.CreateOrGetSession(username, body.password, null, out var failure))
                 {
-                    _logger.Log("[WEBSTORE-AUTH] login failed user=" + username + " traceId=" + traceId, AxaptaSessionManager.LogLevel.Warning);
-                    return Fail(HttpStatusCode.Unauthorized, IndErrorCodes.AuthInvalidCredentials,
-                        "No se pudo iniciar sesion en Axapta.", null, traceId);
+                    _logger.Log("[WEBSTORE-AUTH] login failed user=" + username + " kind=" + failure + " traceId=" + traceId, AxaptaSessionManager.LogLevel.Warning);
+                    return LoginFailure(failure, traceId);
                 }
 
                 var issued = _tokens.Issue(username);
@@ -128,6 +129,24 @@ namespace IND_CRM_API.Controllers.CRM
                     AxaptaSessionManager.LogLevel.Error);
                 return Fail(HttpStatusCode.InternalServerError, IndErrorCodes.InternalError,
                     "Error interno de autenticacion.", null, traceId);
+            }
+        }
+
+        // Maps a failed Axapta validation: 401 only for rejected credentials, 503 when Axapta or its
+        // database is down (the caller retries), 500 for an internal error of the API.
+        private IHttpActionResult LoginFailure(AxLogonFailureKind failure, string traceId)
+        {
+            switch (failure)
+            {
+                case AxLogonFailureKind.InvalidCredentials:
+                    return Fail(HttpStatusCode.Unauthorized, IndErrorCodes.AuthInvalidCredentials,
+                        "No se pudo iniciar sesion en Axapta.", null, traceId);
+                case AxLogonFailureKind.AxUnavailable:
+                    return Fail(HttpStatusCode.ServiceUnavailable, CrmWebStoreErrorCodes.AxUnavailable,
+                        "Axapta no esta disponible en este momento.", null, traceId);
+                default:
+                    return Fail(HttpStatusCode.InternalServerError, IndErrorCodes.InternalError,
+                        "Error interno de autenticacion.", null, traceId);
             }
         }
 

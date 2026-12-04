@@ -22,7 +22,7 @@ try {
         'Controllers/CRM/CrmExpenseSheetTicketsController.cs', 'Controllers/System/AuthController.cs',
         'Helpers/UserCompanyAccessCache.cs', 'Helpers/UserContextTokenService.cs', 'Helpers/CurrencyCodeHelper.cs',
         'Services/ExpenseMutationPolicy.cs', 'Services/ExpenseMutationAuthorizationService.cs',
-        'Services/Interfaces/IAxaptaSessionManager.cs', 'Services/IAxLogger.cs',
+        'Services/Interfaces/IAxaptaSessionManager.cs', 'Services/AxLogonFailureClassifier.cs', 'Services/IAxLogger.cs',
         'Services/ExpenseTicketBlobStorageService.cs', 'Services/ExchangeRateService.cs',
         'Services/EcbExchangeRateProvider.cs', 'Services/FrankfurterExchangeRateProvider.cs',
         'Services/OpenErApiExchangeRateProvider.cs') | ForEach-Object { Join-Path $repository $_ }

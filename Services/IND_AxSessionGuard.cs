@@ -118,6 +118,14 @@ namespace IND_CRM_API.Services
         // Smoke test: logon + simple call + logoff.
         public bool SmokeTest(string username, string password, IND_AxRequestContext ctx)
         {
+            return SmokeTest(username, password, ctx, out _);
+        }
+
+        // Smoke test that also returns the exception of a failed logon or call (null on success),
+        // so a caller can tell rejected credentials apart from an Axapta outage.
+        public bool SmokeTest(string username, string password, IND_AxRequestContext ctx, out Exception failure)
+        {
+            failure = null;
             var createdContext = false;
             if (ctx == null)
             {
@@ -162,6 +170,7 @@ namespace IND_CRM_API.Services
             catch (Exception ex)
             {
                 sw.Stop();
+                failure = ex;
                 Log("smoke-test", ctx, AxaptaSessionManager.LogLevel.Warning, "smoke-failed", stage: "exception", durationMs: (int)sw.ElapsedMilliseconds, ex: ex);
                 return false;
             }

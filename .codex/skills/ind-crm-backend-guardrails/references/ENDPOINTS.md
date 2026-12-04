@@ -459,7 +459,7 @@ Acceso propio, independiente del login común (`/api/auth/login`, `JwtService` y
 Envoltorio `IndApiResponse<T>` (`Success`, `Message`, `ErrorCode`, `Errors`, `Data`, `TraceId`); `Data` en camelCase. HTTP: `200` `applied` o `duplicate`; `422` `rejected` (de AX o por la forma del mensaje), con el resultado en `Data` y el código de AX en `ErrorCode`; `401` sin token válido (`AUTH_REQUIRED`, `AUTH_TOKEN_EXPIRED`); `403 WEBSTORE_FORBIDDEN`; `503` fallo de la sesión COM (`AX_TIMEOUT`, `AX_COM_ERROR`, `AX_SESSION_ERROR`) o resultado con forma inesperada (`STORE_RESULT_INVALID`). Una sola llamada COM por petición, sin reintento automático; el reintento es seguro porque AX deduplica por `messageId`.
 
 - POST /api/crm/webstore/auth/login (anónima)
-  Cuerpo `{ username, password }`. `Data`: `{ token, expires }` (UTC). `422 VALIDATION_ERROR` sin usuario o clave; `403 WEBSTORE_FORBIDDEN` otro usuario; `401 AUTH_INVALID_CREDENTIALS` clave rechazada por AX; `503 WEBSTORE_DISABLED` o `AX_TIMEOUT`.
+  Cuerpo `{ username, password }`. `Data`: `{ token, expires }` (UTC). `422 VALIDATION_ERROR` sin usuario o clave; `403 WEBSTORE_FORBIDDEN` otro usuario; `401 AUTH_INVALID_CREDENTIALS` solo si AX rechaza el usuario o la clave; `503 WEBSTORE_DISABLED`, `AX_UNAVAILABLE` (AX, su SQL o el Business Connector no responden) o `AX_TIMEOUT`; `500 INTERNAL_ERROR` fallo interno de la API.
 - GET /api/crm/webstore/ping (token del receptor + X-IND-Company)
   `CRMWebStoreCommon::ping([company])`. `Data`: `{ company, companyName, axUser }`.
 - POST /api/crm/webstore/visits/upsert (token del receptor + X-IND-Company)

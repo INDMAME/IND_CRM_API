@@ -188,6 +188,7 @@ internal sealed class ReadingSessionManager : IAxaptaSessionManager
     internal ReadingSessionManager(ReadingContainer value) { root = value; }
     public AxaptaComSession GetAxInstanceForUser(string user) { return new AxaptaComSession(root); }
     public bool CreateOrGetSession(string user, string password, JwtService.JwtTokenInfo token) { throw new NotSupportedException(); }
+    public bool CreateOrGetSession(string user, string password, JwtService.JwtTokenInfo token, out AxLogonFailureKind failure) { throw new NotSupportedException(); }
     public bool RefreshSessionToken(string user, JwtService.JwtTokenInfo token, string previous) { throw new NotSupportedException(); }
     public object CallMethodByUser(string user, string className, string methodName, object args = null) { throw new NotSupportedException(); }
     public IAxaptaContainer CallContainerMethodByUser(string user, string className, string methodName, object[] args = null) { throw new NotSupportedException(); }

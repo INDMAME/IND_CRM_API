@@ -273,6 +273,7 @@
     <Compile Include="Services\FileAxLogger.cs" />
     <Compile Include="Services\IND_AxRequestContext.cs" />
     <Compile Include="Services\IND_AxSessionGuard.cs" />
+    <Compile Include="Services\AxLogonFailureClassifier.cs" />
     <Compile Include="Services\IND_OpenAiAudioTranscriptionService.cs" />
     <Compile Include="Services\IND_OpenAiDatasetAnswerService.cs" />
     <Compile Include="Services\IND_OpenAiModerationService.cs" />

@@ -32,7 +32,7 @@ try {
         'Services/JwtService.cs', 'Services/Interfaces/IJwtService.cs',
         'Helpers/AppSettingsHelper.cs', 'Helpers/IndRequestDiagnosticsHelper.cs',
         'Models/Responses/INDApiResponse.cs', 'Models/Responses/INDErrorCodes.cs', 'Models/Responses/INDValidationError.cs',
-        'Models/Responses/CrmWebStoreErrorCodes.cs') |
+        'Models/Responses/CrmWebStoreErrorCodes.cs', 'Services/AxLogonFailureClassifier.cs') |
         ForEach-Object { Join-Path $repository $_ }
     $executable = Join-Path $fixture 'CrmWebStoreIdentityTests.exe'
     # Web API references an older Newtonsoft identity; mirror only the installed assembly binding.

@@ -27,7 +27,7 @@ try {
         '/reference:System.Configuration.dll')
     # Execute the current endpoint and signed cache against fake COM and isolated settings; no live service is loaded.
     $sources = @('Controllers/System/AuthController.cs', 'Helpers/UserCompanyAccessCache.cs',
-        'Helpers/UserContextTokenService.cs', 'Services/Interfaces/IAxaptaSessionManager.cs', 'Services/IAxLogger.cs') |
+        'Helpers/UserContextTokenService.cs', 'Services/Interfaces/IAxaptaSessionManager.cs', 'Services/AxLogonFailureClassifier.cs', 'Services/IAxLogger.cs') |
         ForEach-Object { Join-Path $repository $_ }
     if (-not [string]::IsNullOrWhiteSpace($BaselineRef)) {
         # An explicit immutable ref proves that the same behavioral fixture detects the original regression.

@@ -19,7 +19,8 @@ using Microsoft.IdentityModel.Tokens;
 
 // Behavioral checks of the web store access and data pass-through, compiled from the sources without
 // AX or COM: token issue and validation, CrmWebStoreAuthorizeAttribute decisions, separation from the
-// legacy JwtService token, container positions, structural checks and result reading.
+// legacy JwtService token, container positions, structural checks, result reading and login failure
+// classification (401 against 503).
 internal static class Program
 {
     private const string Secret = "crm-webstore-identity-test-secret-key-0123456789";
@@ -42,6 +43,7 @@ internal static class Program
         BuilderChecks();
         ValidatorChecks();
         ReaderChecks();
+        LogonFailureChecks();
         Console.WriteLine(failures == 0 ? "All web store checks passed." : failures + " check(s) failed.");
         return failures == 0 ? 0 : 1;
     }
@@ -296,6 +298,34 @@ internal static class Program
         var flat = CrmWebStoreResultReader.ReadPing(new object[] { "ins", "Insertec", "APIAX" });
         var nested = CrmWebStoreResultReader.ReadPing(new object[] { new object[] { "ins", "Insertec", "APIAX" } });
         Check(flat.CompanyName == "Insertec" && nested.AxUser == "APIAX", "ping answer is read flat or nested");
+    }
+
+    // Login failure classification with the Business Connector texts seen in the audit log.
+    private static void LogonFailureChecks()
+    {
+        var wrongPassword = new Exception("Error de inicio de sesión : La contraseña del usuario 'WEBSTORETEST' es incorrecta. "
+            + "Reinicie el Navision Axapta Business Connector antes de realizar la conexión.");
+        Check(AxLogonFailureClassifier.Classify(wrongPassword) == AxLogonFailureKind.InvalidCredentials,
+            "wrong AX password is a credential failure (401)");
+
+        var sqlDown = new Exception("Error de SQL : SQL ha notificado el siguiente error:\n\n[Microsoft][ODBC SQL Server Driver][DBNETLIB]"
+            + "No existe el servidor SQL Server o se ha denegado el acceso al mismo.. Connect information was: Userid = [sqluser], "
+            + "Database = [AXDB], Server = [SERVER\\AX]\n\nReinicie el Navision Axapta Business Connector antes de realizar la conexión.");
+        Check(AxLogonFailureClassifier.Classify(sqlDown) == AxLogonFailureKind.AxUnavailable,
+            "SQL outage of AX is an outage (503), not a credential failure");
+
+        var sqlQuotingPassword = new Exception("SQL error: login failed, password expired for the SQL login");
+        Check(AxLogonFailureClassifier.Classify(sqlQuotingPassword) == AxLogonFailureKind.AxUnavailable,
+            "a SQL error wins over the word password");
+
+        var wrapped = new InvalidOperationException("logon failed", new Exception("The password of user 'X' is incorrect"));
+        Check(AxLogonFailureClassifier.Classify(wrapped) == AxLogonFailureKind.InvalidCredentials,
+            "credential text of an inner exception is found");
+
+        Check(AxLogonFailureClassifier.Classify(new Exception("RPC server is unavailable")) == AxLogonFailureKind.AxUnavailable,
+            "COM or AOS failure is an outage");
+        Check(AxLogonFailureClassifier.Classify(null) == AxLogonFailureKind.AxUnavailable,
+            "missing exception is treated as an outage");
     }
 
     // Fills a valid envelope for structural checks.

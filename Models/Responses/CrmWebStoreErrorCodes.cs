@@ -20,5 +20,8 @@ namespace IND_CRM_API.Models.Responses
 
         /// <summary>The AX result container does not follow the documented layout.</summary>
         public const string ResultInvalid = "STORE_RESULT_INVALID";
+
+        /// <summary>Axapta, its SQL database or the Business Connector did not answer the login.</summary>
+        public const string AxUnavailable = "AX_UNAVAILABLE";
     }
 }

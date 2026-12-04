@@ -150,8 +150,13 @@ test("web store routes use only their own authorization attribute and no legacy 
   // The login is anonymous by design and never issues a legacy token.
   assert.match(auth, /\[AllowAnonymous\]/u);
   assert.doesNotMatch(auth, /\[Authorize\]|IJwtService|GenerateToken\(/u);
-  assert.match(auth, /_tokens\.IsConfiguredUser\(requested\)[\s\S]*_sessionManager\.CreateOrGetSession\(username, body\.password, null\)/u,
+  assert.match(auth, /_tokens\.IsConfiguredUser\(requested\)[\s\S]*_sessionManager\.CreateOrGetSession\(username, body\.password, null, out var failure\)/u,
     "the user is checked before the credentials are sent to Axapta");
+  // 401 only when Axapta rejects the credentials; an Axapta or SQL outage is a retryable 503.
+  assert.match(auth, /case AxLogonFailureKind\.InvalidCredentials:\s*return Fail\(HttpStatusCode\.Unauthorized, IndErrorCodes\.AuthInvalidCredentials/u,
+    "rejected credentials answer 401");
+  assert.match(auth, /case AxLogonFailureKind\.AxUnavailable:\s*return Fail\(HttpStatusCode\.ServiceUnavailable, CrmWebStoreErrorCodes\.AxUnavailable/u,
+    "an Axapta outage answers 503 AX_UNAVAILABLE");
   assert.doesNotMatch(auth, /Log\([^;]*password=/u, "the password is never logged");
 
   // The attribute reads the bearer itself and ignores the principal of the global middleware.
